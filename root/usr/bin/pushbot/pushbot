@@ -3,6 +3,8 @@
 . /usr/bin/pushbot/package_manager.sh
 . /usr/bin/pushbot/bark.sh
 . /usr/bin/pushbot/relay-discovery.sh
+. /usr/bin/pushbot/interface-info.sh
+. /usr/bin/pushbot/notify-format.sh
 
 # 读取设置文件
 function get_config(){
@@ -121,9 +123,9 @@ function read_config(){
 # 字符串读取
 	str_title_start=`/usr/bin/jq -r '.str_title_start' ${jsonpath}`
 	str_title_end=`/usr/bin/jq -r '.str_title_end' ${jsonpath}`
-	# 命令替换会剥离尾随换行; json 值为纯换行(如 ntfy 的 "\n")时会被剥成空, 加哨兵 X 保护
-	local jq_string=-r
-	[ "${jsonpath##*/}" = "bark.json" ] && jq_string=-j
+	# 命令替换会剥离尾随换行; -j 不追加 jq 自己的记录换行, 再用哨兵 X 保护
+	# 值本身的尾随换行（例如 Gotify/ntfy 的真实换行）。
+	local jq_string=-j
 	str_linefeed=`/usr/bin/jq "$jq_string" '.str_linefeed' ${jsonpath}; printf X`
 	str_splitline=`/usr/bin/jq "$jq_string" '.str_splitline' ${jsonpath}; printf X`
 	str_linefeed="${str_linefeed%X}"
@@ -219,7 +221,9 @@ function pushbot_init(){
 		: ;;
 	esac
 	[ -n "$_miss" ] && echo "`date "+%Y-%m-%d %H:%M:%S"` 【！！！】请填写正确的Token/Webhook（当前渠道 ${_ch} 缺少：${_miss}）" >> ${logfile} && return 1
-	local interfacelist=`getinterfacelist` && [ -z "$interfacelist" ] && echo "`date "+%Y-%m-%d %H:%M:%S"` 【！！！】无法正确获取接口信息，请确认插件是否正常运行" >> ${logfile}
+	local interfacelist
+	interfacelist=$(getinterfacelist)
+	[ -z "$interfacelist" ] && echo "`date "+%Y-%m-%d %H:%M:%S"` 【！！！】无法正确获取接口信息，请确认插件是否正常运行" >> ${logfile}
 	return 0
 }
 
@@ -436,11 +440,21 @@ function diy_send(){
 	if ( echo "${3}"|grep -q "gotify" ); then
 		local gotify_url=`/usr/bin/jq -r '.url' ${3}` && local gotify_url=`eval echo ${gotify_url} 2>/dev/null`
 		[ -z "$gotify_url" ] && return 1
-		local gotify_msg=`echo "$2"|sed 's/\*\*//g; s/<font[^>]*>//g; s/<\/font>//g'`
-		local gotify_title=`echo "$1"|sed 's/\*\*//g; s/<font[^>]*>//g; s/<\/font>//g'`
+		local gotify_msg gotify_title
+		gotify_msg=$(printf '%s\n' "$2" | sed 's/\*\*//g; s/<font[^>]*>//g; s/<\/font>//g')
+		gotify_title=$(printf '%s\n' "$1" | sed 's/\*\*//g; s/<font[^>]*>//g; s/<\/font>//g')
 		[ -z "$gotify_priority" ] && local gotify_priority="5"
-		curl -s -m 15 --fail -H "X-Gotify-Key: ${gotify_token}" -H "Content-Type: application/json" -d "{\"title\":\"${gotify_title}\",\"message\":\"${gotify_msg}\",\"priority\":${gotify_priority}}" "${gotify_url}"
-		return $?
+		local gotify_payload
+		gotify_payload=$(build_gotify_payload "$gotify_title" "$gotify_msg" "$gotify_priority") || return 1
+		local gotify_http gotify_rc
+		gotify_http=$(curl -s -m 15 --fail -o /dev/null -w '%{http_code}' \
+			-H "X-Gotify-Key: ${gotify_token}" \
+			-H "Content-Type: application/json" \
+			--data-binary "$gotify_payload" \
+			"${gotify_url}")
+		gotify_rc=$?
+		[ "$gotify_rc" -ne 0 ] && echo "`date "+%Y-%m-%d %H:%M:%S"` 【！！！】Gotify 推送失败 HTTP_CODE=${gotify_http} rc=${gotify_rc}" >> "${logfile}"
+		return "$gotify_rc"
 	fi
 	# WxPusher: 每个模块用卡片包裹，提升观感（与是否表格化无关）
 	# 模块间的 <hr/> 分隔符转为卡片边界，首尾补上卡片标签
@@ -609,7 +623,7 @@ function getip(){
 	[ ! "$1" ] && return
 	if [ $1 == "wanipv4" ] ;then
 		[ ! -z "$ipv4_interface" ] && local wanIP=$(/sbin/ifconfig ${ipv4_interface}|awk '/inet addr/ {print $2}'|awk -F: '{print $2}'|grep -oE '[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}')
-		[ -z "$ipv4_interface" ] && local wanIP=$(getinterfacelist|grep '\"address\"'|grep -oE '[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}')
+		[ -z "$ipv4_interface" ] && local wanIP=$(getinterfaceipv4)
 		[ -z "$wanIP" ] && echo "获取失败" && return
 		echo "$wanIP"
 	elif [ $1 == "hostipv4" ] ;then
@@ -699,17 +713,6 @@ function getip(){
 		local hostIPv6=`get_hostipv6`
 		echo $hostIPv6
 	fi
-}
-
-# 获取接口信息
-function getinterfacelist(){
-	[ `ubus list|grep -w -i "network.interface.wan"|wc -l` -ge "1" ] && ubus call network.interface.wan status && return
-	[ `ubus list|grep -i "network.interface."|grep -v "loopback"|grep -v "wan6"|wc -l` -eq "1" ] && ubus call `ubus list|grep "network.interface."|grep -v "loopback"` status && return
-}
-
-# 获取接口在线时间
-function getinterfaceuptime(){
-	getinterfacelist|grep \"uptime\"|sed $'s/\"uptime": //g'|sed $'s/\,//g'
 }
 
 # 查询 mac 地址

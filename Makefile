@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-pushbot
 PKG_VERSION:=6.01
-PKG_RELEASE:=28
+PKG_RELEASE:=29
 
 PKG_MAINTAINER:=tty228 <tty228@yeah.net>  zzsj0928  LunHuiSK
 
@@ -74,6 +74,31 @@ endef
 
 define Package/$(PKG_NAME)/postinst
 #!/bin/sh
+# 升级时 apk 可能把新的 init 保存为 .apk-new；旧版 init 没有关闭 stdio，
+# 后台进程会继承 apk 的安装管道并阻塞 post-install。仅在旧文件确为本插件
+# 脚本时换入新 init，并保留一份备份。
+if [ -z "$${IPKG_INSTROOT}" ]; then
+_init_restart=0
+for _init_new in /etc/init.d/pushbot.apk-new /etc/init.d/pushbot.opkg-new; do
+	[ -f "$${_init_new}" ] || continue
+	_init_old=/etc/init.d/pushbot
+	if [ -f "$${_init_old}" ] &&
+	   head -n 1 "$${_init_old}" | grep -q 'rc.common' &&
+	   grep -q '/usr/bin/pushbot/pushbot' "$${_init_old}"; then
+		mkdir -p /tmp/pushbot/init-backup
+		cp -p "$${_init_old}" "/tmp/pushbot/init-backup/pushbot.$$(date +%s)" 2>/dev/null
+		if ! grep -q '^USE_PROCD=1' "$${_init_old}" 2>/dev/null; then
+			"$${_init_old}" stop >/dev/null 2>&1 </dev/null
+			_init_restart=1
+		fi
+		mv "$${_init_new}" "$${_init_old}" && chmod 0755 "$${_init_old}"
+	fi
+done
+if [ "$${_init_restart}" = "1" ] &&
+   [ "$$(uci -q get pushbot.pushbot.pushbot_enable 2>/dev/null)" = "1" ]; then
+	/etc/init.d/pushbot start </dev/null >/dev/null 2>&1
+fi
+fi
 # 公钥信任不在此处写（去冗余，同 luci-theme-liquid v0.9-r9）：
 # 固件构建带 --no-scripts 不跑本脚本，故 IPKG_INSTROOT 分支是死代码；
 # 公钥统一由包内 etc/uci-defaults/99-zed-apk-key-pushbot 写入 ——

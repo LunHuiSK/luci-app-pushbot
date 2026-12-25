@@ -1,5 +1,11 @@
 # Changelog
 
+- **2026-12-25** (v6.01-r29): side-router interface detection, Gotify formatting and service supervision
+  - Fixed: **pure-LAN / bypass-gateway interface detection** — prefer `wan`, otherwise select the first up interface with an IPv4 address while excluding `loopback`, `wan6`, `lan6` and `*_6`. Interface address and uptime now use `jq`; the startup check no longer loses the helper's exit status through `local`.
+  - Fixed: **Gotify message formatting** — the Gotify template now carries real newlines and builds JSON with `jq --arg`, so newlines, quotes, backslashes and tabs no longer produce invalid JSON or literal `\n`; priority is validated and HTTP status is logged on failure.
+  - Fixed: **service startup / installer hangs** — the init script is now procd-managed with stdio and respawn handled by procd. The postinst safely migrates an old init kept by apk as `.apk-new`, backs up the old script and restarts an enabled service when needed.
+  - Tests: added interface-selection, Gotify escaping/newlines/priority and static regression checks.
+
 - **2026-12-25** (v6.01-r28, this fork): OpenWrt 25.12.7, bypass gateway and online devices
   - Fixed: **OpenWrt 25.12.7 compatibility** — replaced the retired Lua/CBI implementation with the maintained pure-ucode base (upstream v6.01-r27). Dependencies are now `luci-base`, `iputils-arping`, `curl`, `jq`, and `coreutils-timeout`; no Lua CBI compatibility layer is required.
   - Fixed: **Online devices** — stale but valid ARP entries are no longer discarded before revalidation, so a device that is still online is less likely to disappear from the list.
