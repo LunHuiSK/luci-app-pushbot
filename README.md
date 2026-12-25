@@ -139,11 +139,7 @@
 
 - **消息内容：直接显示所有推送信息，不用二次点开再查看**
 
-<img src="https://raw.githubusercontent.com/zzsj0928/ReadmeContents/main/Pushbot/MsgContentDetials.jpeg" width="500">
-
-## 🍡赏我一把 Token
-**制作不易，感谢支持**
-![赞赠](https://raw.githubusercontent.com/zzsj0928/ReadmeContents/master/general/donate-zed.jpg)
+<img src="https://raw.githubusercontent.com/zzsj0928/ReadmeContents/main/Pushbot/MsgContentDetials.jpeg" width="500"
 
 ## 📛 改名公告
 
