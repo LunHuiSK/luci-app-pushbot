@@ -2,9 +2,9 @@
 config pushbot 'pushbot'
 	option pushbot_enable '0'
 	option sleeptime '60'
-	option pushbot_ipv6 '0'
-	option pushbot_up '1'
-	option pushbot_down '1'
-	option cpuload_enable '1'
-	option cpuload '2'
-	option temperature_enable '0'
+	option bark_srv_migrated '1'
+	# Bark 加密组件 feed（留空使用默认 GitHub raw 地址，可指向镜像）
+	option bark_crypto_feed ''
+	# 旁路由 / 旁路网关：主动探测 LAN 地址，补齐 ARP 与在线设备列表
+	option bypass_mode '0'
+	option bypass_scan_interval '60'

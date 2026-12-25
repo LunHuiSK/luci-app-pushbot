@@ -1,17 +1,22 @@
 {
-    "_api": "gotify",
-    "_api": "【gotify】",
-    
-    "url": "\"${gotify_srv}/message?token=${gotify_token}\"",
-    "data": "\"title=${1}&message=${nowtime}${str_linefeed}${2}&priority=${gotify_priority}\"",
-    "content_type": "Content-Type:application/x-www-form-urlencoded",
-    "str_title_start": "#### ",
-    "str_title_end": "",
-    "str_linefeed": "%0D%0A%0D%0A",
-    "str_splitline": "%0D%0A%0D%0A----%0D%0A%0D%0A",
+    "_api": "这是 Pushbot:Gotify api 文件(Gotify 自建服务器推送, 调试中)",
+    "url": "${gotify_server}/message",
+    "content_type": "application/json",
+    "str_title_start": "**",
+    "str_title_end": "**",
+    "str_linefeed": "\\n",
+    "str_splitline": "\\n\\n",
     "str_space": " ",
-    "str_tab": "    ",
-    "type":
-      {
-      }
+    "str_tab": " ",
+    "table_tab": "",
+    "font_success": "",
+    "font_client": "",
+    "font_fail": "",
+    "font_module": "",
+    "font_title": "",
+    "font_end": "",
+    "font_end2": "",
+    "percentsym": "",
+    "boldstar": "**",
+    "type": {}
 }
