@@ -1,5 +1,12 @@
 # Changelog
 
+- **2026-12-25** (v6.01-r30): single instance, procd migration and LuCI save race
+  - Fixed: **r29 duplicate resident instances** — the root cause was a split upgrade state: the old init's `stop` killed processes without removing the procd instance, so procd respawned another copy. The package now has one procd-managed init and clears the old instance before starting according to the enable switch during postinst.
+  - Hardened: **resident main-loop single-instance lock** — only the argument-less resident entry acquires an atomic noclobber PID lock; one-shot `send`/`test`/`check_*` calls are unaffected. Stale locks are reclaimed with an atomic rename and released on exit, covering init races as a fallback.
+  - Fixed: **concurrent LuCI saves** — saving now calls a synchronous `restart` (or `stop` when disabled), never a background `start &`; an enabled service is restarted serially so new settings apply.
+  - Fixed: **init upgrade migration** — in addition to `.apk-new`/`.opkg-new`, `postinst` falls back to the canonical `/usr/share/pushbot/pushbot.init`, replacing only a genuine non-procd PushBot init after backing it up, then clearing old procd state before starting.
+  - Note: existing `/etc/config/pushbot` is preserved. New defaults are available in `pushbot.apk-new` for reference; the script provides fallback defaults for every newly added option.
+
 - **2026-12-25** (v6.01-r29): side-router interface detection, Gotify formatting and service supervision
   - Fixed: **pure-LAN / bypass-gateway interface detection** — prefer `wan`, otherwise select the first up interface with an IPv4 address while excluding `loopback`, `wan6`, `lan6` and `*_6`. Interface address and uptime now use `jq`; the startup check no longer loses the helper's exit status through `local`.
   - Fixed: **Gotify message formatting** — the Gotify template now carries real newlines and builds JSON with `jq --arg`, so newlines, quotes, backslashes and tabs no longer produce invalid JSON or literal `\n`; priority is validated and HTTP status is logged on failure.

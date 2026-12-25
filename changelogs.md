@@ -1,5 +1,12 @@
 # 更新日志
 
+- **2026-12-25**（v6.01-r30）：单实例、procd 迁移与 LuCI 保存竞态
+  - 修复：**r29 多常驻实例**——根因是升级时旧 init 与 procd 的 respawn 状态并存：旧 init 的 stop 只杀进程却没有撤销 procd 实例，procd 随后自动补拉一份。现由统一 procd init 托管，并在升级安装时清除旧实例后按开关启动。
+  - 加固：**主循环单实例锁**——仅无参数常驻入口获取原子 `noclobber` PID 锁，`send/test/check_*` 一次性调用不会被阻塞；陈旧锁用原子改名回收，退出时自动释放，作为 init 竞态的兜底。
+  - 修复：**LuCI 保存并发启动**——保存配置后改为同步 `restart`（关闭时同步 `stop`），不再用后台 `start &`；已启用服务会串行重启以应用新配置。
+  - 修复：**init 升级迁移**——`postinst` 除 `.apk-new` / `.opkg-new` 外增加 `/usr/share/pushbot/pushbot.init` 规范副本作为兜底，仅在旧文件确为本插件脚本且未 procd 化时替换并备份；随后 `stop` 清理旧 procd 状态再启动。
+  - 说明：用户已有 `/etc/config/pushbot` 会保留；新默认项在 `pushbot.apk-new` 中供参考，程序内对新增配置项均有默认值。
+
 - **2026-12-25**（v6.01-r29）：旁路由接口探测、Gotify 格式与服务托管修复
   - 修复：**纯 LAN / 旁路由接口识别**——优先使用 `wan`，否则选择第一个 `up` 且带 IPv4 地址的接口；排除 `loopback`、`wan6`、`lan6`、`*_6`。接口地址与在线时间改用 `jq` 解析，启动检查不再被 `local` 吞掉退出码。
   - 修复：**Gotify 消息格式**——Gotify 模板改用真实换行，并用 `jq --arg` 生成 JSON，含换行、双引号、反斜杠、制表符的标题/正文不再变成非法 JSON 或显示字面 `\n`；优先级会校验并记录 HTTP 状态码。

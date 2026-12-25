@@ -871,18 +871,18 @@ return {
 		}
 
 		/* 保存后联动服务状态（避免"config 启用但服务未启动"）：
-		 *   enable=1 → 服务未跑则启动，已在跑则重启使新配置生效
-		 *   enable=0 → 停止服务（配合主脚本 enable_detection 双保险）
-		 *   后台(&)执行，避免阻塞 HTTP 请求导致前端"保存失败" */
+		 *   enable=1 → 同步调用 procd restart，串行更新唯一实例
+		 *   enable=0 → 同步停止服务（配合主脚本 enable_detection 双保险）
+		 * 不再使用异步 start：并发保存不会叠加启动，restart 失败也不留下后台竞态。 */
 		let u = cursor();
 		let en = u.get("pushbot", "pushbot", "pushbot_enable");
 		if (en == "1" || en == 1 || en == true)
-			system("/etc/init.d/pushbot start >/dev/null 2>&1 &");
+			system("/etc/init.d/pushbot restart >/dev/null 2>&1");
 		else if (en == "0" || en == 0 || en == false) {
-			system("/etc/init.d/pushbot stop >/dev/null 2>&1 &");
+			system("/etc/init.d/pushbot stop >/dev/null 2>&1");
 			/* 总开关关闭时立即清理 pushbot 定时任务：
 			   否则残留 crontab 的 "pushbot send" 会绕过开关继续推送 */
-			system("crontab -l 2>/dev/null | grep -v pushbot | crontab - 2>/dev/null &");
+			system("crontab -l 2>/dev/null | grep -v pushbot | crontab - 2>/dev/null");
 		}
 
 		/* pushbot blacklist 已移除：pushbot start 会重启主进程，

@@ -27,7 +27,7 @@ check("PKG_NAME:=luci-app-pushbot" in makefile, "package name changed")
 for dependency in ("+luci-base", "+iputils-arping", "+curl", "+jq", "+coreutils-timeout"):
     check(dependency in makefile, "missing package dependency: " + dependency)
 check("PKG_VERSION:=6." in makefile, "expected the ucode 6.x base")
-check("PKG_RELEASE:=29" in makefile, "expected v6.01-r29 for the runtime fixes")
+check("PKG_RELEASE:=30" in makefile, "expected v6.01-r30 for the single-instance fixes")
 check(not (ROOT / "luasrc").exists(), "obsolete Lua/CBI tree must not be shipped")
 
 build_apk = read(".github/workflows/build-apk.yml")
@@ -41,7 +41,9 @@ script = read("root/usr/bin/pushbot/pushbot")
 helper = read("root/usr/bin/pushbot/relay-discovery.sh")
 interface_helper = read("root/usr/bin/pushbot/interface-info.sh")
 notify_helper = read("root/usr/bin/pushbot/notify-format.sh")
+instance_helper = read("root/usr/bin/pushbot/instance-lock.sh")
 init_script = read("root/etc/init.d/pushbot")
+init_template = read("root/usr/share/pushbot/pushbot.init")
 controller = read("ucode/controller/pushbot.uc")
 template = read("ucode/template/pushbot/pushbot_status.ut")
 config = read("root/etc/config/pushbot")
@@ -85,6 +87,7 @@ check('"$pending" -ge 32' in helper, "bounded probe concurrency missing")
 # Interface detection must prefer WAN and fall back to any online IPv4 LAN.
 check(". /usr/bin/pushbot/interface-info.sh" in script, "interface helper is not sourced")
 check(". /usr/bin/pushbot/notify-format.sh" in script, "notification helper is not sourced")
+check(". /usr/bin/pushbot/instance-lock.sh" in script, "instance lock helper is not sourced")
 check("function getinterfacelist" not in script, "old interface-count implementation remains")
 check("getinterfaceipv4" in script and "getinterfaceipv4" in interface_helper,
       "WAN IPv4 caller does not use the new jq helper")
@@ -109,8 +112,24 @@ check("jq -cn" in notify_helper and "--argjson p" in notify_helper,
 check("normalize_gotify_priority" in notify_helper, "Gotify priority validation missing")
 check("Gotify 推送失败 HTTP_CODE=" in script, "Gotify failure does not log HTTP status")
 
+# The resident loop must be single-instance even if an old init/manual start
+# races with procd.  The lock must be acquired after the argument branches so
+# send/test/check_* calls are never blocked by it.
+check("pushbot_acquire_instance_lock" in instance_helper, "instance lock helper has no entrypoint")
+check("set -C" in instance_helper and "stale" in instance_helper,
+      "instance lock is not an atomic noclobber lock with stale recovery")
+check('pushbot_acquire_instance_lock "$LOCKFILE"' in script,
+      "resident main loop does not use the instance lock")
+check("trap 'rm -f \"$LOCKFILE\"' 0" in script, "instance lock is not released on exit")
+arg_branch = script.find("if [ \"$1\" ]")
+lock_call = script.find("pushbot_acquire_instance_lock \"$LOCKFILE\"")
+init_marker = script.find("# 载入在线设备")
+check(0 <= arg_branch < lock_call < init_marker,
+      "instance lock must sit after argument handling and before pushbot_init")
+
 # The service must be supervised by procd, not a detached shell child.
 check("USE_PROCD=1" in init_script, "init script is not procd-managed")
+check(init_script == init_template, "canonical init template and installed init differ")
 check("procd_set_param command" in init_script, "procd command parameter missing")
 check("procd_set_param respawn" in init_script, "procd respawn parameter missing")
 check("kill -9" not in init_script and "pgrep -f" not in init_script,
@@ -120,6 +139,11 @@ check("/usr/bin/pushbot/pushbot </dev/null" not in init_script,
 check(".apk-new" in makefile and "USE_PROCD=1" in makefile,
       "postinst cannot migrate an old apk-new init script")
 check("init-backup" in makefile, "init migration does not keep a backup")
+check("/usr/share/pushbot/pushbot.init" in makefile, "postinst has no canonical init fallback")
+check("/etc/init.d/pushbot stop" in makefile, "postinst does not clear a previous procd instance")
+check("/etc/init.d/pushbot restart" in controller, "controller no longer restarts the service synchronously")
+check("/etc/init.d/pushbot start >/dev/null 2>&1 &" not in controller,
+      "controller still launches pushbot start asynchronously")
 
 api_dir = ROOT / "root/usr/bin/pushbot/api"
 for path in sorted(api_dir.glob("*.json")):

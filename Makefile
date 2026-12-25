@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-pushbot
 PKG_VERSION:=6.01
-PKG_RELEASE:=29
+PKG_RELEASE:=30
 
 PKG_MAINTAINER:=tty228 <tty228@yeah.net>  zzsj0928  LunHuiSK
 
@@ -78,26 +78,32 @@ define Package/$(PKG_NAME)/postinst
 # 后台进程会继承 apk 的安装管道并阻塞 post-install。仅在旧文件确为本插件
 # 脚本时换入新 init，并保留一份备份。
 if [ -z "$${IPKG_INSTROOT}" ]; then
-_init_restart=0
-for _init_new in /etc/init.d/pushbot.apk-new /etc/init.d/pushbot.opkg-new; do
-	[ -f "$${_init_new}" ] || continue
 	_init_old=/etc/init.d/pushbot
+	# 旧初始化脚本：仅当它确是本插件脚本时才迁移（包括从旧 shell 版本升级，
+	# 以及以后 procd init 自身有更新时被 apk 保存为 .apk-new 的情况）。
 	if [ -f "$${_init_old}" ] &&
 	   head -n 1 "$${_init_old}" | grep -q 'rc.common' &&
 	   grep -q '/usr/bin/pushbot/pushbot' "$${_init_old}"; then
-		mkdir -p /tmp/pushbot/init-backup
-		cp -p "$${_init_old}" "/tmp/pushbot/init-backup/pushbot.$$(date +%s)" 2>/dev/null
-		if ! grep -q '^USE_PROCD=1' "$${_init_old}" 2>/dev/null; then
+		for _init_new in /etc/init.d/pushbot.apk-new /etc/init.d/pushbot.opkg-new /usr/share/pushbot/pushbot.init; do
+			[ -f "$${_init_new}" ] && grep -q '^USE_PROCD=1' "$${_init_new}" 2>/dev/null || continue
+			cmp -s "$${_init_new}" "$${_init_old}" && continue
+			mkdir -p /tmp/pushbot/init-backup
+			cp -p "$${_init_old}" "/tmp/pushbot/init-backup/pushbot.$$(date +%s)" 2>/dev/null
 			"$${_init_old}" stop >/dev/null 2>&1 </dev/null
-			_init_restart=1
-		fi
-		mv "$${_init_new}" "$${_init_old}" && chmod 0755 "$${_init_old}"
+			cp "$${_init_new}" "$${_init_old}" && chmod 0755 "$${_init_old}" || continue
+			break
+		done
 	fi
-done
-if [ "$${_init_restart}" = "1" ] &&
-   [ "$$(uci -q get pushbot.pushbot.pushbot_enable 2>/dev/null)" = "1" ]; then
-	/etc/init.d/pushbot start </dev/null >/dev/null 2>&1
-fi
+	# 新 init 已由 procd 托管：先 stop 清除旧实例/旧 respawn 状态，再按开关启动。
+	if [ -f "$${_init_old}" ] && grep -q '^USE_PROCD=1' "$${_init_old}" 2>/dev/null; then
+		/etc/init.d/pushbot stop >/dev/null 2>&1 </dev/null
+		if [ "$$(uci -q get pushbot.pushbot.pushbot_enable 2>/dev/null)" = "1" ]; then
+			/etc/init.d/pushbot start >/dev/null 2>&1 </dev/null
+		fi
+	fi
+	for _init_new in /etc/init.d/pushbot.apk-new /etc/init.d/pushbot.opkg-new; do
+		[ -f "$${_init_new}" ] && cmp -s "$${_init_new}" "$${_init_old}" 2>/dev/null && rm -f "$${_init_new}"
+	done
 fi
 # 公钥信任不在此处写（去冗余，同 luci-theme-liquid v0.9-r9）：
 # 固件构建带 --no-scripts 不跑本脚本，故 IPKG_INSTROOT 分支是死代码；

@@ -19,6 +19,7 @@ fi
 
 . "$ROOT/root/usr/bin/pushbot/interface-info.sh"
 . "$ROOT/root/usr/bin/pushbot/notify-format.sh"
+. "$ROOT/root/usr/bin/pushbot/instance-lock.sh"
 
 ok() {
 	PASS=$((PASS + 1))
@@ -100,6 +101,40 @@ UBUS_LIST="network.interface.loopback network.interface.lan6"
 assert_eq "no usable interface has empty output" "" "$(getinterfacelist)"
 getinterfacelist >/dev/null 2>&1
 assert_eq "no usable interface returns failure" "1" "$?"
+
+# ── resident main-loop single-instance lock ─────────────────────────────
+PROC="$TESTDIR/proc"
+mkdir -p "$PROC/$$" "$PROC/424242"
+printf 'pushbot\n' >"$PROC/$$/cmdline"
+printf 'pushbot\n' >"$PROC/424242/cmdline"
+PUSHBOT_PROC_DIR="$PROC"
+
+lock="$TESTDIR/pushbot.instance.lock"
+printf '%s\n' "$$" >"$lock"
+pushbot_acquire_instance_lock "$lock"
+assert_eq "live lock owner is not displaced" "1" "$?"
+
+printf '%s\n' "424242" >"$lock"
+pushbot_acquire_instance_lock "$lock"
+assert_eq "other live pushbot blocks a second loop" "1" "$?"
+assert_eq "blocked attempt leaves lock owner intact" "424242" "$(cat "$lock")"
+
+rm -f "$PROC/$$/cmdline"
+printf '%s\n' "$$" >"$lock"
+pushbot_acquire_instance_lock "$lock"
+assert_eq "stale lock is reclaimed atomically" "0" "$?"
+assert_eq "reclaimed lock belongs to current process" "$$" "$(cat "$lock")"
+
+rm -f "$lock"
+pushbot_acquire_instance_lock "$lock"
+assert_eq "absent lock is created" "0" "$?"
+assert_eq "new lock contains current pid" "$$" "$(cat "$lock")"
+
+printf 'not-a-pid\n' >"$lock"
+pushbot_acquire_instance_lock "$lock"
+assert_eq "malformed stale lock is replaced" "0" "$?"
+assert_eq "replacement lock contains current pid" "$$" "$(cat "$lock")"
+rm -f "$lock"
 
 # ── Gotify payload formatting ──────────────────────────────────────────
 GOTIFY_JSON="$ROOT/root/usr/bin/pushbot/api/gotify.json"
