@@ -27,7 +27,7 @@ check("PKG_NAME:=luci-app-pushbot" in makefile, "package name changed")
 for dependency in ("+luci-base", "+iputils-arping", "+curl", "+jq", "+coreutils-timeout"):
     check(dependency in makefile, "missing package dependency: " + dependency)
 check("PKG_VERSION:=6." in makefile, "expected the ucode 6.x base")
-check("PKG_RELEASE:=30" in makefile, "expected v6.01-r30 for the single-instance fixes")
+check("PKG_RELEASE:=31" in makefile, "expected v6.01-r31 for the Gotify timestamp")
 check(not (ROOT / "luasrc").exists(), "obsolete Lua/CBI tree must not be shipped")
 
 build_apk = read(".github/workflows/build-apk.yml")
@@ -106,6 +106,11 @@ check(gotify.get("str_linefeed") == "\n", "Gotify str_linefeed is still a litera
 check(gotify.get("str_splitline") == "\n\n", "Gotify str_splitline is still a literal backslash-n")
 check("build_gotify_payload" in script and "build_gotify_payload" in notify_helper,
       "Gotify payload builder is not wired in")
+check("format_gotify_message" in notify_helper and
+      'format_gotify_message "$gotify_time"' in script,
+      "Gotify timestamp formatting is not wired in")
+check('date "+%Y-%m-%d %H:%M:%S"' in script,
+      "Gotify timestamp does not use the expected date format")
 check("--data-binary" in script, "Gotify request does not use --data-binary")
 check("jq -cn" in notify_helper and "--argjson p" in notify_helper,
       "Gotify payload is not built by jq")

@@ -11,6 +11,15 @@ normalize_gotify_priority() {
 	printf '%s' "$priority"
 }
 
+# Gotify displays plain text. Prefix a timestamp followed by one blank line,
+# without introducing Markdown separators or heading markers into the body.
+format_gotify_message() {
+	local time_text="$1"
+	local message="$2"
+
+	printf '%s\n\n%s' "$time_text" "$message"
+}
+
 # Build the Gotify request body with jq so quotes, backslashes, tabs and real
 # newlines in titles/messages are escaped correctly.
 build_gotify_payload() {

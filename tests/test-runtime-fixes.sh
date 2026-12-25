@@ -159,8 +159,15 @@ case "$(uname -s)" in
 		;;
 	*)
 		title='【软路由】"Redmi9" 连接了你的路由器'
-		message="新设备连接${gotify_lf}客户端名：Redmi9${gotify_lf}路径：C:\\temp\\lab${gotify_lf}引号：\"quoted\" 制表：$(printf '\t')${gotify_split}结束"
+message="新设备连接${gotify_lf}客户端名：Redmi9${gotify_lf}路径：C:\\temp\\lab${gotify_lf}引号：\"quoted\" 制表：$(printf '\t')${gotify_split}结束"
 		;;
+esac
+stamped=$(format_gotify_message '2026-12-25 22:53:25' "$message")
+assert_eq "Gotify message starts with timestamp and blank line" \
+	"$(printf '2026-12-25 22:53:25\n\n%s' "$message")" "$stamped"
+case "$stamped" in
+	*'----'*|*'####'*|*'null'*) fail "Gotify timestamp formatting added legacy markdown symbols" ;;
+	*) ok ;;
 esac
 payload=$(build_gotify_payload "$title" "$message" "5")
 printf '%s' "$payload" >"$TESTDIR/gotify-payload.json"

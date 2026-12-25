@@ -441,8 +441,10 @@ function diy_send(){
 	if ( echo "${3}"|grep -q "gotify" ); then
 		local gotify_url=`/usr/bin/jq -r '.url' ${3}` && local gotify_url=`eval echo ${gotify_url} 2>/dev/null`
 		[ -z "$gotify_url" ] && return 1
-		local gotify_msg gotify_title
-		gotify_msg=$(printf '%s\n' "$2" | sed 's/\*\*//g; s/<font[^>]*>//g; s/<\/font>//g')
+		local gotify_msg gotify_title gotify_body gotify_time
+		gotify_body=$(printf '%s\n' "$2" | sed 's/\*\*//g; s/<font[^>]*>//g; s/<\/font>//g')
+		gotify_time=$(date "+%Y-%m-%d %H:%M:%S")
+		gotify_msg=$(format_gotify_message "$gotify_time" "$gotify_body")
 		gotify_title=$(printf '%s\n' "$1" | sed 's/\*\*//g; s/<font[^>]*>//g; s/<\/font>//g')
 		[ -z "$gotify_priority" ] && local gotify_priority="5"
 		local gotify_payload

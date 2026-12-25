@@ -1,5 +1,9 @@
 # Changelog
 
+- **2026-12-25** (v6.01-r31): restore timestamp in Gotify messages
+  - Fixed: **Gotify message body** now starts with `YYYY-MM-DD HH:MM:SS` (matching the old display), followed by one blank line.
+  - Preserved: Gotify stays plain text; the old `----`, `####` and `null` Markdown/template artifacts are not reintroduced. Real newlines and safe `jq` escaping remain unchanged.
+
 - **2026-12-25** (v6.01-r30): single instance, procd migration and LuCI save race
   - Fixed: **r29 duplicate resident instances** — the root cause was a split upgrade state: the old init's `stop` killed processes without removing the procd instance, so procd respawned another copy. The package now has one procd-managed init and clears the old instance before starting according to the enable switch during postinst.
   - Hardened: **resident main-loop single-instance lock** — only the argument-less resident entry acquires an atomic noclobber PID lock; one-shot `send`/`test`/`check_*` calls are unaffected. Stale locks are reclaimed with an atomic rename and released on exit, covering init races as a fallback.
